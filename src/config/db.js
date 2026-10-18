@@ -8,13 +8,13 @@ const connectDB = async (req, res) => {
     const connection = await mongoose
       .connect(process.env.MONGODB_URL, {
         useNewUrlParser: true,
-        useUnifiedTopology: true
+        useUnifiedTopology: true,
       })
       .then(async () => {
         const collections = await mongoose.connection.db
           .listCollections()
           .toArray();
-        const collectionNames = collections.map(col => col.name);
+        const collectionNames = collections.map((col) => col.name);
         console.log({ collectionNames });
       });
     console.log("MongoDB Connected Successfully!");
