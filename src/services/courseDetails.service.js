@@ -121,7 +121,7 @@ export const getCourseFileContentService = async (fileId) => {
 };
 
 export const getCourseListService = async (folderId) =>
-  listDriveFiles(folderId, "id,name,mimeType,videoMediaMetadata(durationMillis)");
+  listDriveFiles(folderId, "id,name,mimeType");
 
 // Do not return Drive thumbnailLink URLs: these can contain short-lived access tokens.
 export const getImageListService = async () => {
