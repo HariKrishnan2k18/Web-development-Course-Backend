@@ -7,7 +7,12 @@ const Session = mongoose.model("AuthSession", new mongoose.Schema({
   expiresAt: { type: Date, required: true, index: { expires: 0 } },
 }));
 export const cookieName = "udemy_session";
-export const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" });
+export const cookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  path: "/",
+});
 const digest = (token) => createHash("sha256").update(token).digest("hex");
 export async function createSession(userId) {
   const token = randomBytes(32).toString("hex");

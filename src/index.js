@@ -14,20 +14,34 @@ import {
 
 dotenv.config();
 const app = express();
+
+const normalizeOrigin = (origin) => origin.trim().replace(/\/$/, "");
+const defaultOrigins = [
+  "https://webdevelopmentcourses.netlify.app",
+  "http://localhost:3000",
+  "http://localhost:5173",
+];
+const configuredOrigins = (process.env.FRONTEND_ORIGINS || "")
+  .split(",").map(normalizeOrigin).filter((origin) => origin && origin !== "*");
+const allowedOrigins = new Set([...defaultOrigins, ...configuredOrigins].map(normalizeOrigin));
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Reflect only a known origin. Never emit `*` for credentialed requests.
+    callback(null, !origin || allowedOrigins.has(normalizeOrigin(origin)));
+  },
+  credentials: true,
+  methods: ["GET", "HEAD", "POST", "PATCH", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "Range"],
+  exposedHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"],
+  maxAge: 600,
+};
+
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
-const allowedOrigins = (process.env.FRONTEND_ORIGINS || "http://localhost:3000,http://localhost:5173")
-  .split(",").map((origin) => origin.trim()).filter(Boolean);
-
-app.use(
-  cors({
-    origin: allowedOrigins,
-    credentials: true,
-  }),
-);
-
 app.use((req, res, next) => {
-  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin && !allowedOrigins.includes(req.headers.origin)) return res.status(403).json({ error: "Origin is not allowed" });
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin && !allowedOrigins.has(normalizeOrigin(req.headers.origin))) return res.status(403).json({ error: "Origin is not allowed" });
   next();
 });
 
