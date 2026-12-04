@@ -1,3 +1,6 @@
+import { hashPassword, verifyPassword } from "./password.service.js";
+import { assertCourseAccess } from "./access.service.js";
+import { randomUUID } from "node:crypto";
 import UsersCollection from "../models/users_schema.js";
 import {
   validateRegisterData,
@@ -13,7 +16,7 @@ export const registerService = async (userData) => {
     userData;
 
   const userCollection = await UsersCollection.findOne({});
-  let existingUser = userCollection.users.find(
+  let existingUser = (userCollection?.users || []).find(
     (e) => e.user === user_name || e.email === email || e.number === number,
   );
 
@@ -31,17 +34,18 @@ export const registerService = async (userData) => {
     {
       $addToSet: {
         users: {
-          id: userCollection.users.length + 1,
+          id: randomUUID(),
           firstName: first_name,
           lastName: last_name,
           email: email,
-          password: password,
+          passwordHash: await hashPassword(password),
           country: country,
           number: number,
           ...object,
         },
       },
     },
+    { upsert: true },
   );
 
   return object;
@@ -53,15 +57,13 @@ export const loginService = async (credentials) => {
   const { user, password } = credentials;
 
   const userCollection = await UsersCollection.findOne({});
-  let userData = userCollection.users.find(
-    (e) => e.user === user && e.password === password,
-  );
+  const userData = userCollection?.users.find(e => e.user === user);
 
-  if (!userData) {
-    throw new Error("No User Found");
+  if (!userData || !(await verifyPassword(password, userData.passwordHash ?? userData.password))) {
+    throw new Error("Invalid username or password");
   }
 
-  const { _id, password: _, ...remaining } = userData.toObject();
+  const { _id, password: _, passwordHash: _hash, ...remaining } = userData.toObject();
   return remaining;
 };
 
@@ -77,7 +79,7 @@ export const courseUpdateService = async (userId, course) => {
     throw new Error("User not found");
   }
 
-  const userIndex = doc.users.findIndex((u) => u.id === userId);
+  const userIndex = doc.users.findIndex((u) => String(u.id) === String(userId));
   if (userIndex === -1) {
     throw new Error("User not found in array");
   }
@@ -85,12 +87,14 @@ export const courseUpdateService = async (userId, course) => {
   const user = doc.users[userIndex];
   const courseIndex = user.courses.findIndex((c) => c.id == courseId);
 
-  if (courseIndex !== -1) {
-    user.courses[courseIndex] = course;
-  } else {
-    user.courses.push(course);
+  if (courseIndex === -1) throw Object.assign(new Error("Course enrollment required"), { status: 403 });
+  for (const field of ["current_video", "current_folder"]) {
+    if (course[field] !== undefined) await assertCourseAccess(user, course[field]?.id, courseId);
   }
-
+  for (const field of ["current_video", "current_folder"]) {
+    if (course[field] !== undefined) user.courses[courseIndex][field] = course[field];
+  }
   await doc.save();
-  return doc.users[userIndex];
+  const { password: _, passwordHash: _hash, _id, ...safeUser } = doc.users[userIndex].toObject();
+  return safeUser;
 };

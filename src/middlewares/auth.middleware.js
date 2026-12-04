@@ -1,3 +1,6 @@
+import UsersCollection from "../models/users_schema.js";
+import connectDB from "../config/db.js";
+import { cookieName, findSession } from "../services/session.service.js";
 // Middleware to validate request body has required fields
 export const validateRequestBody = (req, res, next) => {
   if (!req.body || Object.keys(req.body).length === 0) {
@@ -6,28 +9,39 @@ export const validateRequestBody = (req, res, next) => {
   next();
 };
 
-// Middleware to verify user authentication token (optional - based on your needs)
-export const verifyAuth = (req, res, next) => {
-  try {
-    // You can add JWT or session verification logic here
-    // For now, this is a placeholder for future authentication
-    const token = req.headers.authorization?.split(" ")[1];
+export const verifyAuth = async (req, res, next) => {
+  const bearer = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  const cookie = req.headers.cookie?.split(";").map(p => p.trim()).find(p => p.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
+  const token = req.headers.authorization ? bearer : cookie;
 
-    if (!token) {
-      // If no token is required for your current setup, you can comment this out
-      // return res.status(401).json({ error: "No token provided" });
-    }
-
-    // Add user info to request if token exists
-    if (token) {
-      // TODO: Verify token and extract user info
-      // req.user = decodedToken;
-    }
-
-    next();
-  } catch (err) {
-    res.status(401).json({ error: "Authentication failed" });
+  // Reject anonymous and malformed credentials before touching MongoDB. This
+  // keeps public requests fast and avoids reporting a database outage as an
+  // authentication outage when there is no session to look up.
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+    return res.status(401).json({ error: "Authentication required" });
   }
+
+  try {
+    await connectDB();
+    const session = await findSession(token);
+    if (!session) return res.status(401).json({ error: "Authentication required" });
+    const collection = await UsersCollection.findOne({ "users.id": session.userId });
+    const user = collection?.users.find(u => String(u.id) === session.userId);
+    if (!user) return res.status(401).json({ error: "Authentication required" });
+    req.user = user;
+    req.sessionToken = token;
+    res.set("Cache-Control", "private, no-store");
+    next();
+  } catch (error) {
+    // Log only the error class and Mongo error code; never log request headers,
+    // cookies, session tokens, or database connection strings.
+    console.error("Session authentication lookup failed", error?.name || "Error", error?.code || "no-code");
+    res.status(503).json({ error: "Authentication is unavailable" });
+  }
+};
+export const requireOwnUser = (req, res, next) => {
+  if (String(req.params.id) !== String(req.user.id)) return res.status(403).json({ error: "Access denied" });
+  next();
 };
 
 // Middleware to check if user ID exists in request params
@@ -40,14 +54,17 @@ export const validateUserExists = (req, res, next) => {
 
 // Middleware for error handling
 export const errorHandler = (error, req, res, next) => {
-  console.error("Error:", error.message);
+  if (error instanceof SyntaxError && error.status === 400 && "body" in error) {
+    return res.status(400).json({ error: "Invalid JSON request body" });
+  }
+  if (error?.type === "entity.too.large") return res.status(413).json({ error: "Request body is too large" });
 
   if (error.message.includes("User Already exist")) {
     return res.status(409).json({ error: error.message });
   }
 
-  if (error.message.includes("No User Found")) {
-    return res.status(401).json({ error: error.message });
+  if (error.message.includes("Invalid username or password") || error.message.includes("No User Found")) {
+    return res.status(401).json({ error: "Invalid username or password" });
   }
 
   if (error.message.includes("User not found")) {
@@ -85,7 +102,7 @@ export const sanitizeInput = (req, res, next) => {
 
   if (req.body && typeof req.body === "object") {
     for (let key in req.body) {
-      if (typeof req.body[key] === "string") {
+      if (key !== "password" && typeof req.body[key] === "string") {
         req.body[key] = sanitizeValue(req.body[key]);
       }
     }

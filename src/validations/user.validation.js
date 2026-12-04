@@ -46,8 +46,8 @@ export const validateRegisterData = (userData) => {
   }
 
   // Validate password
-  if (!password || typeof password !== "string" || password.length < 6) {
-    errors.push("Password is required and must be at least 6 characters long");
+  if (!password || typeof password !== "string" || (password.length < 8 || password.length > 1024)) {
+    errors.push("Password is required and must be between 8 and 1024 characters long");
   }
 
   if (errors.length > 0) {
@@ -68,7 +68,7 @@ export const validateLoginData = (credentials) => {
   }
 
   // Validate password
-  if (!password || typeof password !== "string" || password === "") {
+  if (!password || typeof password !== "string" || password === "" || password.length > 1024) {
     errors.push("Password is required");
   }
 
@@ -84,7 +84,7 @@ export const validateCourseData = (course) => {
 
   // Validate course object exists
   if (!course || typeof course !== "object") {
-    errors.push("Course object is required");
+    throw new Error("Course object is required");
   }
 
   // Validate course id

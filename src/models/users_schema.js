@@ -4,6 +4,8 @@ const courseSchema = new mongoose.Schema(
   {
     id: { type: String },
     courseName: { type: String },
+    lastPlayedAt: Date,
+    videoProgress: { type: Map, of: new mongoose.Schema({ position: Number, duration: Number, updatedAt: Date }, { _id: false }), default: {} },
     current_video: {
       mimeType: { type: String },
       id: { type: String },
@@ -30,6 +32,7 @@ const userSchema = new mongoose.Schema(
         country: { type: String },
         number: { type: String },
         password: { type: String },
+        passwordHash: { type: String },
         courses: [courseSchema],
       },
     ],

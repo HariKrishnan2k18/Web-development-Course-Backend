@@ -1,3 +1,5 @@
+import { verifyAuth } from "../middlewares/auth.middleware.js";
+import { requireCourseAccess } from "../services/access.service.js";
 import express from "express";
 import { streamCourseVideo } from "../controllers/courseVideo.controller.js";
 import {
@@ -9,14 +11,16 @@ import {
 
 const router = express.Router();
 
-router.get("/files/:fileId/video", streamCourseVideo);
-
-router.post("/", getCourseListController);
-
+// Catalog metadata is public; lesson content below requires enrollment.
 router.get("/images", getImageListController);
-
 router.get("/list", getCompleteListController);
 
-router.get("/files/:fileId/content", getCourseFileContentController);
+router.use(verifyAuth);
+
+router.get("/files/:fileId/video", requireCourseAccess(req => req.params.fileId), streamCourseVideo);
+
+router.post("/", requireCourseAccess(req => req.body?.folderId), getCourseListController);
+
+router.get("/files/:fileId/content", requireCourseAccess(req => req.params.fileId), getCourseFileContentController);
 
 export default router;

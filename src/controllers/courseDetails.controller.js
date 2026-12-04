@@ -11,7 +11,7 @@ export const getCourseFileContentController = async (req, res) => {
     res.set("Cache-Control", "no-store");
     res.json(result);
   } catch (error) {
-    res.status(error.status || 500).json({ error: error.message });
+    res.status(error.status || 502).json({ error: error.status ? error.message : "Unable to load the course file." });
   }
 };
 
@@ -21,25 +21,26 @@ export const getCourseListController = async (req, res) => {
     const result = await getCourseListService(folderId);
     res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 502).json({ error: err.status ? err.message : "Unable to load course content." });
   }
 };
 
 export const getImageListController = async (req, res) => {
   try {
     const result = await getImageListService();
+    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
     res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 502).json({ error: err.status ? err.message : "Unable to load course images." });
   }
 };
 
 export const getCompleteListController = async (req, res) => {
   try {
     const result = await getCompleteListService();
+    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
     res.json(result);
   } catch (err) {
-    console.error("Error fetching course list:", err);
-    res.status(500).json({ error: "Failed to fetch courses" });
+    res.status(err.status || 502).json({ error: err.status ? err.message : "Unable to load courses." });
   }
 };
