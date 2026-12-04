@@ -12,19 +12,10 @@ export const streamCourseVideo = async (req, res) => {
   const abort = () => controller.abort();
   res.on("close", abort);
   // Bound connection setup without imposing a time limit on video playback.
-  const timeout = setTimeout(abort, 20000);
+  const timeout = setTimeout(abort, 45000);
   try {
     const url = new URL(`https://www.googleapis.com/drive/v3/files/${fileId}`);
     url.searchParams.set("key", process.env.COURSE_API_KEY);
-    url.searchParams.set("fields", "mimeType");
-    const metadata = await fetch(url, { signal: controller.signal });
-    if (!metadata.ok) {
-      await metadata.body?.cancel();
-      return res.status([403, 404].includes(metadata.status) ? metadata.status : 502).json({ error: "Video is unavailable." });
-    }
-    const { mimeType } = await metadata.json();
-    if (!mimeType?.startsWith("video/")) return res.status(415).json({ error: "This file is not a video." });
-    url.searchParams.delete("fields");
     url.searchParams.set("alt", "media");
     const upstream = await fetch(url, {
       signal: controller.signal,
@@ -41,6 +32,11 @@ export const streamCourseVideo = async (req, res) => {
     if (!upstream.ok) {
       await upstream.body?.cancel();
       return res.status([403, 404].includes(upstream.status) ? upstream.status : 502).json({ error: "Unable to stream this video." });
+    }
+    const mimeType = upstream.headers.get("content-type")?.split(";")[0].trim();
+    if (!mimeType?.startsWith("video/")) {
+      await upstream.body?.cancel();
+      return res.status(415).json({ error: "This file is not a video." });
     }
     res.status(upstream.status);
     res.set({ "Content-Type": mimeType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
